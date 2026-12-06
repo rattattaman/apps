@@ -1,0 +1,898 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Temporizador con pitidos y calendario para la rutina diaria de 4 series de 10 repeticiones.">
+  <meta name="theme-color" content="#101619">
+  <title>Temporizador de series</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, 'Segoe UI', sans-serif;
+      background: #101619;
+      color: #f0f5f2;
+      --panel: #192125;
+      --inset: #141c1f;
+      --border: #303e41;
+      --muted: #a7b7b6;
+      --mint: #a9edc3;
+      --amber: #ffd28b;
+      --track: #334145;
+      --focus: #e2ffed;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      min-width: 280px;
+      margin: 0;
+      background: radial-gradient(ellipse at 32% 0%, #1d2c2d 0, transparent 37rem);
+      min-height: 100vh;
+    }
+
+    h1, h2, p, dl, dd, ol { margin: 0; }
+    button { font: inherit; }
+    [hidden] { display: none !important; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .app {
+      width: min(100% - 3rem, 66rem);
+      margin-inline: auto;
+      padding-block: clamp(1.5rem, 5vh, 3.5rem) 2rem;
+    }
+
+    .masthead, .brand, .sound-toggle, .progress-heading {
+      display: flex;
+      align-items: center;
+    }
+
+    .masthead {
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .brand { gap: .85rem; }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      flex: 0 0 2.8rem;
+      height: 2.8rem;
+      border: 1px solid #45665d;
+      border-radius: .85rem;
+      color: var(--mint);
+      background: #253c36;
+    }
+
+    .clock-icon {
+      width: 1.2rem;
+      height: 1.2rem;
+      border: 2px solid currentColor;
+      border-radius: 50%;
+      position: relative;
+    }
+
+    .clock-icon::after {
+      content: '';
+      position: absolute;
+      top: .18rem;
+      left: .42rem;
+      width: .32rem;
+      height: .39rem;
+      border-left: 2px solid currentColor;
+      border-bottom: 2px solid currentColor;
+      border-bottom-left-radius: 2px;
+    }
+
+    h1 {
+      font-size: clamp(1.35rem, 3vw, 2rem);
+      font-weight: 720;
+      letter-spacing: -.035em;
+      line-height: 1.1;
+    }
+
+    h2 { font-size: 1.08rem; font-weight: 680; }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 2.85rem;
+      border: 1px solid var(--border);
+      border-radius: .7rem;
+      background: var(--inset);
+      color: inherit;
+      padding: .65rem 1rem;
+      cursor: pointer;
+    }
+
+    button:hover:not(:disabled) { background: #29373a; }
+    button:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+    button:disabled { opacity: .48; cursor: default; }
+
+    .sound-toggle {
+      flex-shrink: 0;
+      gap: .55rem;
+      min-height: 2.65rem;
+      font-size: .9rem;
+    }
+
+    .sound-icon {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      color: var(--mint);
+    }
+
+    .sound-icon i { width: 2px; height: .5rem; border-radius: 2px; background: currentColor; }
+    .sound-icon i:nth-child(2) { height: .88rem; }
+    .sound-icon i:nth-child(3) { height: .65rem; }
+    .sound-toggle[aria-pressed="false"] .sound-icon { color: var(--muted); }
+    .sound-toggle[aria-pressed="false"] .sound-icon i { height: 2px; }
+
+    .dashboard {
+      display: grid;
+      grid-template-columns: minmax(0, 1.65fr) minmax(18rem, 1fr);
+      grid-template-areas: 'timer sidebar' 'intervals sidebar';
+      align-items: start;
+      gap: 1.15rem;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 1.35rem;
+      box-shadow: 0 12px 32px rgb(3 12 14 / .16);
+    }
+
+    .timer-panel {
+      grid-area: timer;
+      display: flex;
+      align-items: center;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1.8rem;
+      padding: clamp(1rem, 3.25vw, 2rem);
+      --phase-color: var(--mint);
+    }
+
+    .timer-panel[data-phase="prepare"],
+    .timer-panel[data-phase="between-reps"],
+    .timer-panel[data-phase="between-sets"] { --phase-color: var(--amber); }
+    .timer-panel[data-phase="paused"] { --phase-color: #b7cbd6; }
+
+    .position {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .7rem;
+    }
+
+    .position > div {
+      display: grid;
+      gap: .28rem;
+      background: var(--inset);
+      border: 1px solid #2c393c;
+      padding: .65rem .85rem;
+      border-radius: .75rem;
+      text-align: center;
+    }
+
+    .position dt { font-size: .9rem; color: var(--muted); }
+    .position dd { font-size: 1.45rem; font-weight: 680; font-variant-numeric: tabular-nums; }
+
+    .dial {
+      width: min(100%, 20rem);
+      aspect-ratio: 1;
+      padding: .56rem;
+      border-radius: 50%;
+      background: conic-gradient(var(--phase-color) var(--remaining, 100%), var(--track) 0);
+    }
+
+    .dial-face {
+      height: 100%;
+      border: .48rem solid var(--panel);
+      border-radius: 50%;
+      background: var(--inset);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: .7rem;
+      text-align: center;
+    }
+
+    .phase {
+      color: var(--phase-color);
+      font-size: clamp(.98rem, 3.8vw, 1.13rem);
+      line-height: 1.2;
+      font-weight: 670;
+    }
+
+    .clock {
+      font-size: clamp(3.35rem, 13.5vw, 5.85rem);
+      font-weight: 730;
+      line-height: 1.04;
+      letter-spacing: -.07em;
+      font-variant-numeric: tabular-nums;
+      padding-inline-end: .06em;
+    }
+
+    .phase-note {
+      color: var(--muted);
+      font-size: .94rem;
+      line-height: 1.3;
+      max-width: 13rem;
+      text-wrap: balance;
+      min-height: 2.6em;
+      padding-top: .32em;
+    }
+
+    .controls-block { width: min(100%, 25rem); text-align: center; }
+    .controls { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: .65rem; }
+    .controls button { min-height: 3.25rem; font-weight: 660; }
+    .primary, .primary:hover:not(:disabled) {
+      background: var(--mint);
+      border-color: var(--mint);
+      color: #13261d;
+    }
+    .primary:hover:not(:disabled) { background: #c3f6d5; border-color: #c3f6d5; }
+
+    .shortcut, .sound-notice {
+      margin-top: .85rem;
+      font-size: .88rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .completion-link { display: inline-block; margin-top: .85rem; color: var(--mint); }
+    .completion-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+
+    kbd {
+      font: inherit;
+      color: #e2eae7;
+      background: var(--inset);
+      border: 1px solid var(--border);
+      padding: .08rem .36rem;
+      border-radius: .3rem;
+      margin-right: .25rem;
+    }
+
+    .sidebar { grid-area: sidebar; display: flex; flex-direction: column; gap: 1.15rem; }
+    .progress-panel, .interval-panel, .calendar-panel { padding: clamp(1rem, 2.6vw, 1.45rem); }
+    .interval-panel { grid-area: intervals; }
+    .progress-panel { flex: 1; display: flex; flex-direction: column; }
+    .progress-heading { justify-content: space-between; gap: .6rem; margin-bottom: .75rem; }
+    .total-count { color: var(--muted); font-size: .95rem; font-variant-numeric: tabular-nums; }
+    .total-count strong { color: var(--mint); font-weight: 750; font-size: 1.3rem; }
+
+    progress {
+      appearance: none;
+      display: block;
+      width: 100%;
+      height: .4rem;
+      overflow: hidden;
+      background: var(--track);
+      border: 0;
+      border-radius: 1rem;
+      color: var(--mint);
+    }
+
+    progress::-webkit-progress-bar { background: var(--track); }
+    progress::-webkit-progress-value { background: var(--mint); border-radius: 1rem; }
+    progress::-moz-progress-bar { background: var(--mint); border-radius: 1rem; }
+
+    .series-list { flex: 1; list-style: none; padding: 0; margin-top: 1.15rem; display: grid; gap: .58rem; }
+    .series-row {
+      display: grid;
+      align-content: center;
+      padding: .56rem .7rem .65rem;
+      background: var(--inset);
+      border: 1px solid #2a383a;
+      border-radius: .65rem;
+    }
+    .series-row[data-current="true"] { border-color: #598777; background: #1b2b29; }
+    .series-caption { display: flex; justify-content: space-between; gap: .4rem; align-items: baseline; font-size: .9rem; }
+    .series-caption strong { font-weight: 625; }
+    .series-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .series-row[data-complete="true"] .series-count { color: var(--mint); }
+    .rep-slots { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .23rem; margin-top: .48rem; }
+    .rep-slot { height: .39rem; background: var(--track); border-radius: .2rem; }
+    .rep-slot[data-status="done"] { background: var(--mint); }
+    .rep-slot[data-status="active"] { background: #43735e; box-shadow: inset 0 0 0 1px var(--mint); }
+
+    .calendar-panel { scroll-margin-block: 1rem; }
+    .calendar-status {
+      border: 1px solid var(--border);
+      border-radius: 2rem;
+      padding: .3rem .6rem;
+      color: var(--muted);
+      font-size: .875rem;
+      white-space: nowrap;
+    }
+
+    .calendar-status[data-done="true"] { color: var(--mint); background: #253c36; border-color: #45665d; }
+
+    .calendar-nav {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: .45rem;
+      text-align: center;
+      margin-block: .9rem .65rem;
+    }
+
+    .calendar-nav button { min-height: 2.25rem; padding: .3rem .58rem; font-size: .875rem; }
+    .calendar-month { font-size: .95rem; font-weight: 650; }
+    .calendar-month::first-letter { text-transform: uppercase; }
+
+    .calendar-table { width: 100%; table-layout: fixed; border-spacing: .2rem; text-align: center; }
+    .calendar-table th { padding-bottom: .28rem; color: var(--muted); font-size: .875rem; font-weight: 550; }
+    .calendar-table td { padding: 0; }
+
+    .calendar-day {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 2.05rem;
+      gap: .16rem;
+      border: 1px solid transparent;
+      border-radius: .42rem;
+      font-size: .92rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    td[aria-current="date"] .calendar-day { border-color: var(--mint); font-weight: 720; }
+    .calendar-day[data-done="true"] { background: #2a473c; color: #d3ffe4; }
+    td[aria-current="date"] .calendar-day[data-done="true"] { background: var(--mint); color: #13261d; }
+    .calendar-check { font-size: .75em; }
+    .history-notice { margin-top: .65rem; color: var(--muted); font-size: .875rem; }
+
+    .intervals { display: grid; gap: .55rem; margin-top: .85rem; }
+    .intervals > div { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+    .intervals dt { color: var(--muted); font-size: .93rem; }
+    .intervals dd { flex-shrink: 0; font-size: .95rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+    @media (max-width: 730px) {
+      .app { width: min(100% - 2rem, 31rem); }
+      .dashboard { grid-template-columns: 1fr; grid-template-areas: 'timer' 'sidebar' 'intervals'; }
+      .timer-panel { gap: 1.4rem; }
+    }
+
+    @media (max-width: 430px) {
+      .masthead { align-items: flex-start; }
+      .brand-mark { flex-basis: 2.25rem; height: 2.25rem; border-radius: .62rem; }
+      .brand { gap: .6rem; }
+      .sound-toggle { padding-inline: .55rem; }
+      .sound-state { display: none; }
+      .controls button { padding-inline: .45rem; }
+    }
+
+    @media (pointer: coarse) { .shortcut { display: none; } }
+    @media (forced-colors: active) {
+      .dial { border: 2px solid CanvasText; padding: 0; }
+      .rep-slot { border: 1px solid GrayText; }
+      .rep-slot[data-status="done"] { background: Highlight; forced-color-adjust: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="masthead">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><span class="clock-icon"></span></span>
+        <h1>Temporizador de series</h1>
+      </div>
+      <button id="sound" class="sound-toggle" type="button" aria-label="Sonido" aria-pressed="true">
+        <span class="sound-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>Sonido <span class="sound-state" id="sound-state">activado</span></span>
+      </button>
+    </header>
+
+    <main class="dashboard">
+      <section id="timer-panel" class="panel timer-panel" aria-label="Temporizador" data-phase="idle">
+        <dl class="position">
+          <div><dt id="set-label">Serie</dt><dd id="set-position">1 de 4</dd></div>
+          <div><dt id="rep-label">Repetición</dt><dd id="rep-position">1 de 10</dd></div>
+        </dl>
+
+        <div id="dial" class="dial">
+          <div class="dial-face">
+            <p id="phase" class="phase">Listo para empezar</p>
+            <p id="clock" class="clock" role="timer" aria-label="Tiempo restante">0:08</p>
+            <p id="phase-note" class="phase-note">Cuenta atrás inicial de 3 s</p>
+          </div>
+        </div>
+
+        <div class="controls-block">
+          <div class="controls">
+            <button id="primary" class="primary" type="button" aria-keyshortcuts="Space">Empezar sesión</button>
+            <button id="reset" type="button" disabled>Reiniciar</button>
+          </div>
+          <p class="shortcut"><kbd>Espacio</kbd> para empezar, pausar o continuar</p>
+          <a id="completion-link" class="completion-link" href="#calendario" hidden>Día marcado en el calendario</a>
+          <p id="sound-notice" class="sound-notice" role="status" hidden></p>
+          <noscript><p class="sound-notice">Activa JavaScript para usar el temporizador.</p></noscript>
+        </div>
+      </section>
+
+      <aside class="sidebar" aria-label="Sesión">
+        <section class="panel progress-panel" aria-labelledby="progress-title">
+          <div class="progress-heading">
+            <h2 id="progress-title">Progreso</h2>
+            <p class="total-count"><strong id="completed-count">0</strong> de <span id="total-reps">40</span></p>
+          </div>
+          <progress id="progress" max="40" value="0" aria-label="Repeticiones completadas"></progress>
+          <ol id="series-list" class="series-list" role="list" aria-label="Progreso por serie"></ol>
+        </section>
+
+        <section id="calendario" class="panel calendar-panel" aria-labelledby="calendar-title" tabindex="-1">
+          <div class="progress-heading">
+            <h2 id="calendar-title">Calendario</h2>
+            <p id="calendar-today" class="calendar-status" role="status"></p>
+          </div>
+          <div class="calendar-nav">
+            <button id="calendar-previous" type="button" aria-label="Mes anterior">Anterior</button>
+            <p id="calendar-month" class="calendar-month" aria-live="polite"></p>
+            <button id="calendar-next" type="button" aria-label="Mes siguiente">Siguiente</button>
+          </div>
+          <table class="calendar-table" aria-labelledby="calendar-month">
+            <thead>
+              <tr>
+                <th scope="col" abbr="lunes">Lun</th>
+                <th scope="col" abbr="martes">Mar</th>
+                <th scope="col" abbr="miércoles">Mié</th>
+                <th scope="col" abbr="jueves">Jue</th>
+                <th scope="col" abbr="viernes">Vie</th>
+                <th scope="col" abbr="sábado">Sáb</th>
+                <th scope="col" abbr="domingo">Dom</th>
+              </tr>
+            </thead>
+            <tbody id="calendar-days"></tbody>
+          </table>
+          <p id="history-notice" class="history-notice" role="status" hidden>El registro solo estará disponible mientras esta pestaña siga abierta.</p>
+        </section>
+      </aside>
+
+      <section class="panel interval-panel" aria-labelledby="interval-title">
+        <h2 id="interval-title">Duración de los intervalos</h2>
+        <dl class="intervals">
+          <div><dt>Cada repetición</dt><dd id="work-time">8 s</dd></div>
+          <div><dt>Entre repeticiones</dt><dd id="rep-rest-time">3 s</dd></div>
+          <div><dt>Entre series</dt><dd id="set-rest-time">1 min 30 s</dd></div>
+        </dl>
+      </section>
+      <p class="sr-only" id="announcer" role="status"></p>
+    </main>
+  </div>
+
+  <script>
+    'use strict';
+
+    const SETS = 4;
+    const REPS = 10;
+    const REP_SECONDS = 8;
+    const REP_REST_SECONDS = 3;
+    const SET_REST_SECONDS = 90;
+    const PREP_SECONDS = 3;
+    const TOTAL_REPS = SETS * REPS;
+
+    const phases = [{ kind: 'prepare', seconds: PREP_SECONDS, set: 1, rep: 1, completed: 0 }];
+    let completed = 0;
+    for (let set = 1; set <= SETS; set += 1) {
+      for (let rep = 1; rep <= REPS; rep += 1) {
+        phases.push({ kind: 'work', seconds: REP_SECONDS, set, rep, completed });
+        completed += 1;
+        if (rep < REPS) {
+          phases.push({ kind: 'between-reps', seconds: REP_REST_SECONDS, set, rep: rep + 1, completed });
+        }
+      }
+      if (set < SETS) {
+        phases.push({ kind: 'between-sets', seconds: SET_REST_SECONDS, set: set + 1, rep: 1, completed });
+      }
+    }
+
+    const phaseCopy = {
+      idle: ['Listo para empezar', `Cuenta atrás inicial de ${PREP_SECONDS} s`],
+      prepare: ['Prepárate', 'Empieza con el pitido'],
+      work: ['Haz la repetición', 'Termina con el pitido'],
+      'between-reps': ['Descanso breve', 'Prepara la siguiente repetición'],
+      'between-sets': ['Descanso entre series', 'La próxima serie arranca sola'],
+      done: ['Sesión completada', `de ${TOTAL_REPS} repeticiones`],
+    };
+
+    const byId = (id) => document.getElementById(id);
+    const panel = byId('timer-panel');
+    const dial = byId('dial');
+    const clock = byId('clock');
+    const primary = byId('primary');
+    const reset = byId('reset');
+    const progress = byId('progress');
+    const sound = byId('sound');
+    const soundNotice = byId('sound-notice');
+    const list = byId('series-list');
+    const rows = [];
+
+    const historyPrefix = 'temporizador-de-series:dia:';
+    const unsavedDays = new Set();
+    const calendarToday = byId('calendar-today');
+    const calendarMonth = byId('calendar-month');
+    const calendarDays = byId('calendar-days');
+    const historyNotice = byId('history-notice');
+    const monthFormat = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' });
+    const dateFormat = new Intl.DateTimeFormat('es-ES', { dateStyle: 'full' });
+    let viewedMonth = null;
+    let renderedDate = '';
+
+    function dateKey(date) {
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${date.getFullYear()}-${month}-${day}`;
+    }
+
+    function dayIsDone(key) {
+      if (unsavedDays.has(key)) return true;
+      try {
+        return window.localStorage.getItem(historyPrefix + key) === '1';
+      } catch {
+        historyNotice.hidden = false;
+        return false;
+      }
+    }
+
+    function renderCalendar(today = new Date()) {
+      renderedDate = dateKey(today);
+      const doneToday = dayIsDone(renderedDate);
+      const todayLabel = doneToday ? 'Hoy · Hecho' : 'Hoy · Pendiente';
+      if (calendarToday.textContent !== todayLabel) calendarToday.textContent = todayLabel;
+      calendarToday.dataset.done = doneToday;
+
+      const month = viewedMonth ?? today;
+      const year = month.getFullYear();
+      const monthIndex = month.getMonth();
+      const firstDay = new Date(year, monthIndex, 1);
+      const emptyCells = (firstDay.getDay() + 6) % 7;
+      const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+      const weekCount = Math.ceil((emptyCells + daysInMonth) / 7);
+      const monthLabel = monthFormat.format(firstDay);
+      if (calendarMonth.textContent !== monthLabel) calendarMonth.textContent = monthLabel;
+
+      const weeks = [];
+      for (let week = 0; week < weekCount; week += 1) {
+        const row = document.createElement('tr');
+        for (let weekday = 0; weekday < 7; weekday += 1) {
+          const cell = document.createElement('td');
+          row.append(cell);
+          const day = week * 7 + weekday - emptyCells + 1;
+          if (day < 1 || day > daysInMonth) continue;
+
+          const date = new Date(year, monthIndex, day);
+          const key = dateKey(date);
+          const done = dayIsDone(key);
+          if (key === renderedDate) cell.setAttribute('aria-current', 'date');
+          cell.setAttribute('aria-label', `${dateFormat.format(date)}${done ? ', rutina hecha' : ''}`);
+
+          const marker = document.createElement('span');
+          marker.className = 'calendar-day';
+          marker.dataset.done = done;
+          marker.setAttribute('aria-hidden', 'true');
+          marker.textContent = day;
+          if (done) {
+            const check = document.createElement('span');
+            check.className = 'calendar-check';
+            check.textContent = '✓';
+            marker.append(check);
+          }
+          cell.append(marker);
+        }
+        weeks.push(row);
+      }
+      calendarDays.replaceChildren(...weeks);
+    }
+
+    function changeCalendarMonth(offset) {
+      const today = new Date();
+      const month = viewedMonth ?? today;
+      const next = new Date(month.getFullYear(), month.getMonth() + offset, 1);
+      const isCurrentMonth = next.getFullYear() === today.getFullYear() && next.getMonth() === today.getMonth();
+      viewedMonth = isCurrentMonth ? null : next;
+      renderCalendar(today);
+    }
+
+    function recordCompletion() {
+      const today = new Date();
+      const key = dateKey(today);
+      try {
+        window.localStorage.setItem(historyPrefix + key, '1');
+        unsavedDays.delete(key);
+        historyNotice.hidden = unsavedDays.size === 0;
+      } catch {
+        unsavedDays.add(key);
+        historyNotice.hidden = false;
+      }
+      viewedMonth = null;
+      renderCalendar(today);
+    }
+
+    function checkCalendarDate() {
+      const today = new Date();
+      if (dateKey(today) !== renderedDate) renderCalendar(today);
+    }
+
+    for (let set = 1; set <= SETS; set += 1) {
+      const row = document.createElement('li');
+      row.className = 'series-row';
+      const caption = document.createElement('div');
+      caption.className = 'series-caption';
+      const title = document.createElement('strong');
+      title.textContent = `Serie ${set}`;
+      const count = document.createElement('span');
+      count.className = 'series-count';
+      caption.append(title, count);
+      const slots = document.createElement('div');
+      slots.className = 'rep-slots';
+      slots.setAttribute('aria-hidden', 'true');
+      const cells = Array.from({ length: REPS }, () => {
+        const cell = document.createElement('span');
+        cell.className = 'rep-slot';
+        slots.append(cell);
+        return cell;
+      });
+      row.append(caption, slots);
+      list.append(row);
+      rows.push({ row, count, cells });
+    }
+
+    const formatTime = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+    let mode = 'idle';
+    let phaseIndex = -1;
+    let deadline = 0;
+    let pausedRemaining = 0;
+    let loop = null;
+    let lastSeconds = null;
+
+    const sounds = {
+      countdown: [[600, 0, .10]],
+      work: [[880, 0, .19]],
+      'between-reps': [[430, 0, .17]],
+      'between-sets': [[480, 0, .14], [375, .18, .2]],
+      done: [[520, 0, .14], [660, .18, .14], [880, .36, .27]],
+    };
+    let soundEnabled = true;
+    let audioContext;
+    let output;
+    const tones = new Set();
+
+    function showSoundNotice() {
+      soundNotice.hidden = false;
+      soundNotice.textContent = 'No se ha podido activar el sonido.';
+    }
+
+    function activateSound() {
+      if (!soundEnabled) return;
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) {
+        showSoundNotice();
+        return;
+      }
+      try {
+        audioContext ??= new Audio();
+        if (!output) {
+          output = audioContext.createGain();
+          output.connect(audioContext.destination);
+        }
+        audioContext.resume().then(() => { soundNotice.hidden = true; }).catch(showSoundNotice);
+      } catch {
+        showSoundNotice();
+      }
+    }
+
+    function playSound(key) {
+      if (!soundEnabled || !output || !sounds[key]) return;
+      const now = audioContext.currentTime + .015;
+      for (const [frequency, offset, duration] of sounds[key]) {
+        const start = now + offset;
+        const end = start + duration;
+        const oscillator = audioContext.createOscillator();
+        const envelope = audioContext.createGain();
+        oscillator.frequency.value = frequency;
+        envelope.gain.setValueAtTime(.001, start);
+        envelope.gain.linearRampToValueAtTime(.3, start + .018);
+        envelope.gain.exponentialRampToValueAtTime(.001, end);
+        oscillator.connect(envelope).connect(output);
+        tones.add(oscillator);
+        oscillator.onended = () => {
+          oscillator.disconnect();
+          envelope.disconnect();
+          tones.delete(oscillator);
+        };
+        oscillator.start(start);
+        oscillator.stop(end);
+      }
+    }
+
+    function silence() {
+      for (const oscillator of tones) oscillator.stop();
+      tones.clear();
+    }
+
+    function paintProgress(count, phase) {
+      byId('completed-count').textContent = count;
+      progress.value = count;
+      rows.forEach(({ row, count: setCount, cells }, index) => {
+        const done = Math.max(0, Math.min(REPS, count - index * REPS));
+        const isCurrent = phase?.set === index + 1;
+        row.dataset.current = isCurrent;
+        row.dataset.complete = done === REPS;
+        setCount.textContent = `${done} / ${REPS}`;
+        cells.forEach((cell, rep) => {
+          const isActive = isCurrent && phase.kind === 'work' && phase.rep === rep + 1;
+          cell.dataset.status = rep < done ? 'done' : isActive ? 'active' : '';
+        });
+      });
+    }
+
+    function paintPhase() {
+      const phase = phases[phaseIndex];
+      const kind = phase?.kind ?? mode;
+      const [label, note] = phaseCopy[kind];
+      const isPaused = mode === 'paused';
+      const isDone = mode === 'done';
+      const set = phase?.set ?? (isDone ? SETS : 1);
+      const rep = phase?.rep ?? (isDone ? REPS : 1);
+      panel.dataset.phase = isPaused ? 'paused' : kind;
+      byId('phase').textContent = isPaused ? 'En pausa' : label;
+      byId('phase-note').textContent = isPaused ? label : note;
+      byId('set-label').textContent = kind === 'between-sets' ? 'Próxima serie' : 'Serie';
+      byId('rep-label').textContent = kind === 'between-reps' || kind === 'between-sets' ? 'Próxima repetición' : 'Repetición';
+      byId('set-position').textContent = `${set} de ${SETS}`;
+      byId('rep-position').textContent = `${rep} de ${REPS}`;
+      primary.textContent = { idle: 'Empezar sesión', running: 'Pausar', paused: 'Continuar', done: 'Nueva sesión' }[mode];
+      reset.disabled = mode === 'idle';
+      byId('completion-link').hidden = !isDone;
+      paintProgress(phase?.completed ?? (isDone ? TOTAL_REPS : 0), phase);
+
+      if (kind !== 'between-reps' || isPaused) {
+        const position = phase ? ` Serie ${set} de ${SETS}. Repetición ${rep} de ${REPS}.` : '';
+        const summary = isDone ? ` ${TOTAL_REPS} repeticiones completadas.` : '';
+        byId('announcer').textContent = `${isPaused ? 'En pausa.' : label + '.'}${position}${summary}`;
+      }
+
+      if (!phase) {
+        clock.textContent = isDone ? TOTAL_REPS : formatTime(REP_SECONDS);
+        clock.setAttribute('aria-label', isDone ? 'Repeticiones completadas' : 'Tiempo por repetición');
+        dial.style.setProperty('--remaining', '100%');
+      } else {
+        clock.setAttribute('aria-label', 'Tiempo restante');
+      }
+    }
+
+    function updateClock(now) {
+      const phase = phases[phaseIndex];
+      const remaining = mode === 'paused' ? pausedRemaining : Math.max(0, deadline - now);
+      const seconds = Math.ceil(remaining / 1000);
+      dial.style.setProperty('--remaining', `${(remaining / (phase.seconds * 1000)) * 100}%`);
+      if (seconds === lastSeconds) return;
+      clock.textContent = formatTime(seconds);
+      lastSeconds = seconds;
+      if (seconds > 0 && seconds <= PREP_SECONDS && (phase.kind === 'prepare' || phase.kind === 'between-sets')) {
+        playSound('countdown');
+      }
+    }
+
+    function enterPhase(index, startAt) {
+      phaseIndex = index;
+      const phase = phases[index];
+      if (!phase) {
+        mode = 'done';
+        stopLoop();
+        recordCompletion();
+        paintPhase();
+        playSound('done');
+        return;
+      }
+
+      deadline = startAt + phase.seconds * 1000;
+      lastSeconds = null;
+      paintPhase();
+      updateClock(performance.now());
+      playSound(phase.kind);
+    }
+
+    function tick(now = performance.now()) {
+      if (now < deadline) {
+        updateClock(now);
+        return;
+      }
+      // Keep ordinary ticks anchored to the deadline and preserve the next full phase after a stall.
+      const nextStart = now - deadline > 100 ? now : deadline;
+      enterPhase(phaseIndex + 1, nextStart);
+    }
+
+    function stopLoop() {
+      clearInterval(loop);
+      loop = null;
+    }
+
+    primary.addEventListener('click', () => {
+      const now = performance.now();
+      if (mode === 'running') {
+        tick(now);
+        if (mode !== 'running') return;
+        pausedRemaining = deadline - now;
+        mode = 'paused';
+        stopLoop();
+        silence();
+        paintPhase();
+        return;
+      }
+
+      activateSound();
+      silence();
+      if (mode === 'paused') {
+        mode = 'running';
+        deadline = now + pausedRemaining;
+        paintPhase();
+      } else {
+        mode = 'running';
+        enterPhase(0, now);
+      }
+      loop = setInterval(tick, 32);
+    });
+
+    reset.addEventListener('click', () => {
+      stopLoop();
+      silence();
+      phaseIndex = -1;
+      mode = 'idle';
+      paintPhase();
+      primary.focus();
+    });
+
+    sound.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      sound.setAttribute('aria-pressed', String(soundEnabled));
+      byId('sound-state').textContent = soundEnabled ? 'activado' : 'desactivado';
+      if (soundEnabled) {
+        activateSound();
+        playSound('countdown');
+      } else {
+        soundNotice.hidden = true;
+        silence();
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.code !== 'Space' || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.target.closest?.('button, input, select, textarea, a, [contenteditable]')) return;
+      event.preventDefault();
+      if (!event.repeat) primary.click();
+    });
+
+    byId('calendar-previous').addEventListener('click', () => changeCalendarMonth(-1));
+    byId('calendar-next').addEventListener('click', () => changeCalendarMonth(1));
+    document.addEventListener('visibilitychange', checkCalendarDate);
+    setInterval(checkCalendarDate, 30_000);
+    window.addEventListener('storage', (event) => {
+      if (event.key === null || event.key.startsWith(historyPrefix)) renderCalendar();
+    });
+
+    byId('total-reps').textContent = TOTAL_REPS;
+    progress.max = TOTAL_REPS;
+    byId('work-time').textContent = `${REP_SECONDS} s`;
+    byId('rep-rest-time').textContent = `${REP_REST_SECONDS} s`;
+    byId('set-rest-time').textContent = `${Math.floor(SET_REST_SECONDS / 60)} min ${SET_REST_SECONDS % 60} s`;
+    paintPhase();
+    renderCalendar();
+  </script>
+</body>
+</html>
