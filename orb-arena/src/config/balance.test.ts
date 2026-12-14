@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arenaSizeForFighterCount, AXE, BOMB, BOOMERANG, CROSSBOW, CROSSOVER, CROSSOVER_FIGHTERS, fireballExplosionRadius, MACE, SEASON_ONE_FIGHTERS, SEASON_THREE_FIGHTERS, SEASON_TWO_FIGHTERS, shieldWidthForSize, UNARMED, WEAPONS } from './balance';
+import { arenaSizeForFighterCount, AXE, BOMB, BOOMERANG, CROSSBOW, CROSSOVER, CROSSOVER_FIGHTERS, DRILL, fireballExplosionRadius, MACE, SEASON_ONE_FIGHTERS, SEASON_THREE_FIGHTERS, SEASON_TWO_FIGHTERS, shieldWidthForSize, UNARMED, WEAPONS } from './balance';
 
 describe('arenaSizeForFighterCount', () => {
   it('concentra la arena cuando participan menos orbes', () => {
@@ -59,7 +59,7 @@ describe('arenaSizeForFighterCount', () => {
   });
 
   it('abre Crossover con Aplastador y Órbita', () => {
-    expect(CROSSOVER_FIGHTERS).toHaveLength(8);
+    expect(CROSSOVER_FIGHTERS).toHaveLength(9);
     expect(CROSSOVER_FIGHTERS.every((fighter) => fighter.season === 'Crossover')).toBe(true);
     expect(WEAPONS.crusher.damage).toBe(1);
     expect(WEAPONS.orbit.initialSatelliteCount).toBe(0);
@@ -75,6 +75,8 @@ describe('arenaSizeForFighterCount', () => {
     expect(WEAPONS.fast.initialMaxSpeed).toBe(8.8);
     expect(WEAPONS.fast.damage).toBe(1);
     expect(CROSSOVER.fastSpeedGrowth).toBeGreaterThan(0);
+    expect(WEAPONS.drill.damage).toBe(0);
+    expect(DRILL.stunDurationMs).toBeGreaterThan(0);
   });
 });
 

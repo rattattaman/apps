@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceHammerSpin, advanceMaceMotion, axeStrikeDamage, burstShotDelays, ContactCooldowns, copyWeaponProgress, growSlimeDps, progressAfterHit, progressAfterObstacleBounce, type WeaponProgress } from './combatLogic';
+import { advanceHammerSpin, advanceMaceMotion, axeStrikeDamage, burstShotDelays, ContactCooldowns, copyWeaponProgress, drillHitIntervalAfterHit, growSlimeDps, progressAfterHit, progressAfterObstacleBounce, type WeaponProgress } from './combatLogic';
 
 const base: WeaponProgress = {
   damage: 8, range: 60, angularSpeed: 2, burstSize: 1, explosionSize: 1, shieldSize: 1, maxSpeed: 3, cutCount: 1,
@@ -132,6 +132,12 @@ describe('mecánicas de Crossover', () => {
   it('reduce la recarga del láser sin bajar del mínimo seguro', () => {
     expect(progressAfterHit('laser', { ...base, laserCooldownMs: 900 })).toMatchObject({ laserCooldownMs: 850 });
     expect(progressAfterHit('laser', { ...base, laserCooldownMs: 160 })).toMatchObject({ laserCooldownMs: 150 });
+  });
+
+  it('acelera los impactos del taladro sin bajar de su intervalo mínimo', () => {
+    expect(drillHitIntervalAfterHit(280)).toBe(240);
+    expect(drillHitIntervalAfterHit(110)).toBe(90);
+    expect(drillHitIntervalAfterHit(90)).toBe(90);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { WeaponType } from '../types';
-import { AXE, BOOMERANG, CROSSBOW, CROSSOVER, MACE } from '../config/balance';
+import { AXE, BOOMERANG, CROSSBOW, CROSSOVER, DRILL, MACE } from '../config/balance';
 
 export interface WeaponProgress {
   damage: number;
@@ -62,6 +62,10 @@ export function growSlimeDps(current: number, hasEnemy: boolean, growth = 0.2): 
   return hasEnemy ? current + growth : current;
 }
 
+export function drillHitIntervalAfterHit(current: number): number {
+  return Math.max(DRILL.minimumHitIntervalMs, current - DRILL.hitIntervalReductionMs);
+}
+
 export function axeStrikeDamage(baseDamage: number, criticalChance: number, criticalMultiplier: number, roll: number): { damage: number; critical: boolean } {
   const critical = roll < Math.min(1, Math.max(0, criticalChance));
   return { damage: critical ? baseDamage * criticalMultiplier : baseDamage, critical };
@@ -108,7 +112,8 @@ export function progressAfterHit(type: WeaponType, current: WeaponProgress): Wea
     case 'lyna':
     case 'duplicator':
     case 'exploder':
-    case 'fast': return current;
+    case 'fast':
+    case 'drill': return current;
     case 'axe': return {
       ...current,
       criticalChance: Math.min(1, (current.criticalChance ?? AXE.initialCriticalChance) + AXE.growthPerHit),
@@ -150,6 +155,7 @@ export function progressionLabel(type: WeaponType, progress: WeaponProgress): st
     case 'duplicator': return 'COPIAS AUTOMÁTICAS';
     case 'exploder': return `BOMBAS ×${progress.bombCount ?? 1}`;
     case 'fast': return `VEL. MÁX ${format(progress.maxSpeed)}`;
+    case 'drill': return 'TALADROS DESCENDENTES';
     case 'axe': return `CRÍTICO ${formatPercent(progress.criticalChance ?? AXE.initialCriticalChance)} · DAÑO ×${format(progress.criticalMultiplier ?? AXE.initialCriticalMultiplier)}`;
     case 'boomerang': return `DAÑO ${format(progress.damage)}`;
     case 'mace': return `DAÑO ${format(progress.damage)} · TAMAÑO ${format(progress.maceSize ?? MACE.headRadius)}`;

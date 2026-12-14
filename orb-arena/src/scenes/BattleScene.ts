@@ -5,7 +5,7 @@ import { axeStrikeDamage, burstShotDelays, ContactCooldowns, growSlimeDps } from
 import { canCreateClone, cloneHealthForNumber, createCloneIdentity } from '../combat/cloneLogic';
 import { linkedDuplicates, livingContenderIds } from '../combat/duplicateLogic';
 import { arenaSizeForGrowingRadius, resolveArenaWallContact } from '../combat/physicsLogic';
-import { ARENA, arenaSizeForFighterCount, BOOMERANG, BOMB, BOTTLE, CHAOS, CROSSBOW, CROSSOVER, DEFAULT_FIGHTERS, FIREBALL, fireballExplosionRadius, JOUST, KATANA, PROJECTILES, SHIELD, SHURIKEN, SLIME, TURRET, UNARMED } from '../config/balance';
+import { ARENA, arenaSizeForFighterCount, BOOMERANG, BOMB, BOTTLE, CHAOS, CROSSBOW, CROSSOVER, DEFAULT_FIGHTERS, DRILL, FIREBALL, fireballExplosionRadius, JOUST, KATANA, PROJECTILES, SHIELD, SHURIKEN, SLIME, TURRET, UNARMED } from '../config/balance';
 import { gameEvents } from '../events';
 import { ChaosController, type ChaosHost } from '../modifiers/ChaosController';
 import { Projectile } from '../projectiles/Projectile';
@@ -97,6 +97,8 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
   private readonly nextLaserHitAt = new Map<string, number>();
   private readonly nextDuplicateAt = new Map<string, number>();
   private readonly nextBombDropAt = new Map<string, number>();
+  private readonly nextDrillDropAt = new Map<string, number>();
+  private readonly stunnedUntil = new Map<string, number>();
   private readonly joustNextCharge = new Map<string, number>();
   private readonly joustCharging = new Set<string>();
   private readonly joustChargeAngles = new Map<string, number>();
@@ -178,6 +180,7 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
   }
 
   private stepCombat(time: number, deltaSeconds: number): void {
+    this.updateStuns(time);
     if (this.ending) {
       this.updateProjectiles(time);
       this.updateBoomerangs(time);
@@ -194,6 +197,7 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
     this.updateLaserCombat(time);
     this.updateDuplicators(time);
     this.updateBombDroppers(time);
+    this.updateDrillDroppers(time);
     this.updateJoust(time);
     this.updateParries(time);
     this.updateRangedWeapons(time);
@@ -342,6 +346,8 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
     this.nextLaserHitAt.clear();
     this.nextDuplicateAt.clear();
     this.nextBombDropAt.clear();
+    this.nextDrillDropAt.clear();
+    this.stunnedUntil.clear();
     this.joustNextCharge.clear();
     this.joustCharging.clear();
     this.joustChargeAngles.clear();
@@ -424,6 +430,16 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
       graphics.generateTexture('bomb', 28, 28);
       graphics.destroy();
     }
+    if (!this.textures.exists('drill')) {
+      const graphics = this.make.graphics({ x: 0, y: 0 });
+      graphics.fillStyle(0x4b5563, 1).fillRoundedRect(8, 1, 16, 8, 3)
+        .fillStyle(0xd8a05b, 1).fillTriangle(4, 8, 28, 8, 16, 32)
+        .lineStyle(3, 0xf7dfb0, 0.9).beginPath()
+        .moveTo(7, 11).lineTo(24, 15).lineTo(10, 20).lineTo(21, 24).lineTo(15, 29).strokePath()
+        .fillStyle(0xf4f7fa, 1).fillTriangle(12, 27, 20, 27, 16, 35);
+      graphics.generateTexture('drill', 32, 36);
+      graphics.destroy();
+    }
     if (!this.textures.exists('boomerang')) {
       const graphics = this.make.graphics({ x: 0, y: 0 });
       graphics.lineStyle(8, 0xe9fff8, 1).beginPath()
@@ -460,6 +476,7 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
       if (selection.weapon === 'joust') this.scheduleNextJoust(fighter, this.time.now);
       if (fighter.canDuplicate) this.scheduleNextDuplicate(fighter, this.time.now);
       if (selection.weapon === 'exploder') this.nextBombDropAt.set(fighter.id, this.time.now + BOMB.dropIntervalMs);
+      if (selection.weapon === 'drill') this.nextDrillDropAt.set(fighter.id, this.time.now + DRILL.dropIntervalMs);
       return fighter;
     });
   }
@@ -587,8 +604,8 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
   private updateMeleeCombat(now: number): void {
     const alive = this.aliveFighters();
     for (const attacker of alive) {
-      if (!attacker.alive) continue;
-      if (['bow', 'wand', 'shield', 'unarmed', 'shuriken', 'bottle', 'crusher', 'orbit', 'giant', 'laser', 'lyna', 'duplicator', 'exploder', 'fast', 'mace', 'crossbow'].includes(attacker.selection.weapon)) continue;
+      if (!attacker.alive || attacker.stunned) continue;
+      if (['bow', 'wand', 'shield', 'unarmed', 'shuriken', 'bottle', 'crusher', 'orbit', 'giant', 'laser', 'lyna', 'duplicator', 'exploder', 'fast', 'drill', 'mace', 'crossbow'].includes(attacker.selection.weapon)) continue;
       const segment = attacker.weapon.segment();
       for (const target of alive) {
         if (!rivals(attacker, target) || !target.alive) continue;
@@ -630,7 +647,7 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
   private updateMaceCombat(now: number): void {
     const alive = this.aliveFighters();
     for (const attacker of alive) {
-      if (!attacker.alive || attacker.selection.weapon !== 'mace') continue;
+      if (!attacker.alive || attacker.stunned || attacker.selection.weapon !== 'mace') continue;
       const head = attacker.weapon.segment().end;
       const headRadius = attacker.weapon.maceHeadRadius;
       for (const target of alive) {
@@ -653,7 +670,7 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
   private updateSatelliteCombat(now: number): void {
     const alive = this.aliveFighters();
     for (const attacker of alive) {
-      if (attacker.selection.weapon !== 'orbit') continue;
+      if (attacker.stunned || attacker.selection.weapon !== 'orbit') continue;
       const satellites = attacker.weapon.satellitePositions();
       for (let index = 0; index < satellites.length; index += 1) {
         const satellite = satellites[index] as { x: number; y: number };
@@ -671,7 +688,7 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
   private updateLynaCombat(now: number): void {
     const alive = this.aliveFighters();
     for (const attacker of alive) {
-      if (attacker.selection.weapon !== 'lyna') continue;
+      if (attacker.stunned || attacker.selection.weapon !== 'lyna') continue;
       const orbiters = attacker.weapon.lynaOrbPositions();
       for (let index = 0; index < orbiters.length; index += 1) {
         const orbiter = orbiters[index] as { x: number; y: number };
@@ -689,7 +706,7 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
   private updateLaserCombat(now: number): void {
     const alive = this.aliveFighters();
     for (const attacker of alive) {
-      if (attacker.selection.weapon !== 'laser' || now < (this.nextLaserHitAt.get(attacker.id) ?? 0)) continue;
+      if (attacker.stunned || attacker.selection.weapon !== 'laser' || now < (this.nextLaserHitAt.get(attacker.id) ?? 0)) continue;
       const segment = attacker.weapon.segment();
       const target = nearestTarget(attacker, alive,
         (candidate) => rivals(attacker, candidate) && pointToSegmentDistanceSquared(candidate, segment) <= (candidate.radius + 3) ** 2);
@@ -702,7 +719,7 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
 
   private updateDuplicators(now: number): void {
     for (const source of this.aliveFighters()) {
-      if (!source.canDuplicate) continue;
+      if (!source.canDuplicate || source.stunned) continue;
       const nextDuplicate = this.nextDuplicateAt.get(source.id);
       if (nextDuplicate === undefined) {
         this.scheduleNextDuplicate(source, now);
@@ -720,7 +737,7 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
 
   private updateBombDroppers(now: number): void {
     for (const source of this.aliveFighters()) {
-      if (source.selection.weapon !== 'exploder') continue;
+      if (source.selection.weapon !== 'exploder' || source.stunned) continue;
       const nextDrop = this.nextBombDropAt.get(source.id);
       if (nextDrop === undefined) {
         this.nextBombDropAt.set(source.id, now + BOMB.dropIntervalMs);
@@ -749,6 +766,35 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
     this.audio.shot();
     gameEvents.emit('battle:event', {
       kind: 'hit', title: `${source.displayName} SUELTA BOMBAS`, detail: `Tanda de ${count}`,
+    });
+  }
+
+  private updateDrillDroppers(now: number): void {
+    for (const source of this.aliveFighters()) {
+      if (source.selection.weapon !== 'drill' || source.stunned) continue;
+      const nextDrop = this.nextDrillDropAt.get(source.id);
+      if (nextDrop === undefined) {
+        this.nextDrillDropAt.set(source.id, now + DRILL.dropIntervalMs);
+        continue;
+      }
+      if (now < nextDrop) continue;
+      this.dropDrill(source);
+      this.nextDrillDropAt.set(source.id, now + DRILL.dropIntervalMs);
+    }
+  }
+
+  private dropDrill(source: Combatant): void {
+    if (!source.alive) return;
+    const inset = this.arenaInset + DRILL.radius + 2;
+    const x = Phaser.Math.Clamp(source.x, inset, this.arenaSize - inset);
+    const y = Phaser.Math.Clamp(source.y + source.radius + DRILL.radius + 5, inset, this.arenaSize - inset);
+    this.projectiles.push(new Projectile(
+      this, source, DRILL.damage, x, y, Math.PI / 2, this.projectileSequence++, 'drill',
+    ));
+    this.audio.shot();
+    this.spark(x, y, source.visualColor, 6);
+    gameEvents.emit('battle:event', {
+      kind: 'hit', title: `${source.displayName} SUELTA TALADRO`, detail: 'Desciende y acelera sus impactos',
     });
   }
 
@@ -793,7 +839,7 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
 
   private updateJoust(now: number): void {
     for (const fighter of this.aliveFighters()) {
-      if (fighter.selection.weapon !== 'joust') continue;
+      if (fighter.selection.weapon !== 'joust' || fighter.stunned) continue;
       if (this.joustCharging.has(fighter.id)) {
         const angle = this.joustChargeAngles.get(fighter.id) ?? fighter.weapon.angle;
         fighter.orb.setVelocity(Math.cos(angle) * JOUST.chargeSpeed, Math.sin(angle) * JOUST.chargeSpeed);
@@ -832,9 +878,10 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
       const first = alive[firstIndex] as Combatant;
       for (let secondIndex = firstIndex + 1; secondIndex < alive.length; secondIndex += 1) {
         const second = alive[secondIndex] as Combatant;
+        if (first.stunned || second.stunned) continue;
         if (!rivals(first, second)) continue;
-        if (['shield', 'unarmed', 'crusher', 'orbit', 'giant', 'laser', 'lyna', 'duplicator', 'exploder', 'fast'].includes(first.selection.weapon)
-          || ['shield', 'unarmed', 'crusher', 'orbit', 'giant', 'laser', 'lyna', 'duplicator', 'exploder', 'fast'].includes(second.selection.weapon)) continue;
+        if (['shield', 'unarmed', 'crusher', 'orbit', 'giant', 'laser', 'lyna', 'duplicator', 'exploder', 'fast', 'drill'].includes(first.selection.weapon)
+          || ['shield', 'unarmed', 'crusher', 'orbit', 'giant', 'laser', 'lyna', 'duplicator', 'exploder', 'fast', 'drill'].includes(second.selection.weapon)) continue;
         if (segmentDistanceSquared(first.weapon.segment(), second.weapon.segment()) > 100) continue;
         if (!this.cooldowns.canTrigger(`parry-${first.id}`, second.id, now, ARENA.parryCooldownMs)) continue;
         const firstProgress = first.weapon.parry();
@@ -854,6 +901,7 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
 
   private updateRangedWeapons(now: number): void {
     for (const fighter of this.aliveFighters()) {
+      if (fighter.stunned) continue;
       if (!['bow', 'wand', 'shuriken', 'bottle', 'boomerang', 'crossbow'].includes(fighter.selection.weapon)) continue;
       if (now < (this.nextShotAt.get(fighter.id) ?? 0)) continue;
       const target = this.nearestRival(fighter);
@@ -964,7 +1012,7 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
       let blocked = false;
       for (const defender of this.aliveFighters()) {
         if (!rivals(projectile.owner, defender) || now - projectile.lastDeflectedAt < 130) continue;
-        if (['unarmed', 'crusher', 'orbit', 'giant', 'laser', 'lyna', 'duplicator', 'exploder', 'fast'].includes(defender.selection.weapon)) continue;
+        if (['unarmed', 'crusher', 'orbit', 'giant', 'laser', 'lyna', 'duplicator', 'exploder', 'fast', 'drill'].includes(defender.selection.weapon)) continue;
         if (projectile.kind === 'fireball' && defender.selection.weapon !== 'shield') continue;
         const segment = defender.weapon.segment();
         const blockDistance = defender.selection.weapon === 'shield'
@@ -986,6 +1034,20 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
         break;
       }
       if (blocked) continue;
+      if (projectile.kind === 'drill') {
+        for (const target of this.aliveFighters()) {
+          if (!rivals(projectile.owner, target)) continue;
+          if (Phaser.Math.Distance.Squared(projectile.x, projectile.y, target.x, target.y) > (target.radius + projectile.hitRadius) ** 2) continue;
+          if (!projectile.canHitDrillTarget(target.id, now)) continue;
+          const applied = this.applyDamage(projectile.owner, target, projectile.damage, 0.2, projectile.x, projectile.y, false);
+          if (applied > 0) {
+            projectile.registerDrillHit();
+            if (target.alive) this.applyStun(target, now);
+          }
+          if (this.ending) break;
+        }
+        continue;
+      }
       for (const target of this.aliveFighters()) {
         if (!rivals(projectile.owner, target)) continue;
         if (Phaser.Math.Distance.Squared(projectile.x, projectile.y, target.x, target.y) > (target.radius + projectile.hitRadius) ** 2) continue;
@@ -1186,6 +1248,7 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
     this.livingCache = null;
     if (clone.selection.weapon === 'joust') this.scheduleNextJoust(clone, this.time.now);
     if (clone.canDuplicate) this.scheduleNextDuplicate(clone, this.time.now);
+    if (clone.selection.weapon === 'drill') this.nextDrillDropAt.set(clone.id, this.time.now + DRILL.dropIntervalMs);
     this.spark(clone.x, clone.y, source.visualColor, 12);
     gameEvents.emit('battle:event', { kind: 'hit', title: `${source.displayName} CREA CLON`, detail: `${cloneHealth} de vida · habilidades de ${target.displayName}` });
     this.emitHud(true);
@@ -1372,6 +1435,8 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
     this.nextLaserHitAt.delete(target.id);
     this.nextDuplicateAt.delete(target.id);
     this.nextBombDropAt.delete(target.id);
+    this.nextDrillDropAt.delete(target.id);
+    this.stunnedUntil.delete(target.id);
     this.duplicateCountsByOwner.delete(target.id);
     this.joustNextCharge.delete(target.id);
     this.joustCharging.delete(target.id);
@@ -1545,10 +1610,27 @@ export class BattleScene extends Phaser.Scene implements ChaosHost {
 
   private steerTowardRivals(deltaSeconds: number): void {
     for (const fighter of this.aliveFighters()) {
+      if (fighter.stunned) continue;
       const target = this.nearestRival(fighter);
       if (!target) continue;
       const angle = Math.atan2(target.y - fighter.y, target.x - fighter.x);
       this.addVelocity(fighter, angle, 0.62 * deltaSeconds);
+    }
+  }
+
+  private applyStun(target: Combatant, now: number): void {
+    const nextEnd = Math.max(this.stunnedUntil.get(target.id) ?? 0, now + DRILL.stunDurationMs);
+    this.stunnedUntil.set(target.id, nextEnd);
+    target.setStunned(true);
+    this.floatText(target.x, target.y - 46, 'ATURDIDO', '#ffe2a8', true);
+  }
+
+  private updateStuns(now: number): void {
+    for (const [fighterId, until] of this.stunnedUntil) {
+      if (now < until) continue;
+      const fighter = this.fighters.find((candidate) => candidate.id === fighterId && candidate.alive);
+      fighter?.setStunned(false);
+      this.stunnedUntil.delete(fighterId);
     }
   }
 

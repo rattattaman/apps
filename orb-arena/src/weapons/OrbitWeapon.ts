@@ -224,7 +224,7 @@ export class OrbitWeapon {
     this.drawLynaOrbs();
     const type = this.owner.visualWeaponType;
     const definition = WEAPONS[type];
-    if (type === 'unarmed' || type === 'crusher' || type === 'orbit' || type === 'giant' || type === 'laser' || type === 'lyna' || type === 'duplicator' || type === 'exploder' || type === 'fast') {
+    if (type === 'unarmed' || type === 'crusher' || type === 'orbit' || type === 'giant' || type === 'laser' || type === 'lyna' || type === 'duplicator' || type === 'exploder' || type === 'fast' || type === 'drill') {
       return;
     }
     if (type === 'shield') {

@@ -43,6 +43,7 @@ export class Combatant {
   health: number;
   poisonStacks = 0;
   alive = true;
+  stunned = false;
   private invulnerable = false;
   private readonly ring: Phaser.GameObjects.Graphics;
   private readonly label: Phaser.GameObjects.Text;
@@ -99,6 +100,11 @@ export class Combatant {
 
   update(deltaSeconds: number, spinDirection: number, globalSpeed: number, render = true): void {
     if (!this.alive) return;
+    if (this.stunned) {
+      this.orb.setVelocity(0, 0);
+      if (render) this.render();
+      return;
+    }
     this.weapon.update(deltaSeconds, spinDirection, false);
     if (this.selection.weapon === 'unarmed') {
       this.orb.applyForce(new Phaser.Math.Vector2(0, UNARMED.gravityForce));
@@ -132,6 +138,16 @@ export class Combatant {
   }
 
   setInvulnerable(enabled: boolean): void { this.invulnerable = enabled; }
+
+  setStunned(enabled: boolean): void {
+    if (!this.alive || this.stunned === enabled) return;
+    this.stunned = enabled;
+    const alpha = enabled ? 0.62 : 1;
+    this.orb.setAlpha(alpha);
+    this.ring.setAlpha(alpha);
+    this.label.setAlpha(alpha);
+    if (enabled) this.orb.setVelocity(0, 0);
+  }
 
   heal(amount: number, allowOverheal = false): number {
     if (!this.alive) return 0;

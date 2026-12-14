@@ -82,6 +82,18 @@ export const BOMB = {
   damage: 1,
   explosionRadius: 62,
 } as const;
+export const DRILL = {
+  dropIntervalMs: 3_500,
+  radius: 12,
+  fallSpeed: 1,
+  lifetimeMs: 12_000,
+  damage: 1,
+  stunDurationMs: 320,
+  initialHitIntervalMs: 280,
+  hitIntervalReductionMs: 40,
+  minimumHitIntervalMs: 90,
+  rotationSpeed: 0.22,
+} as const;
 export const AXE = {
   initialCriticalChance: 0.1,
   initialCriticalMultiplier: 2,
@@ -240,6 +252,10 @@ export const WEAPONS: Record<WeaponType, WeaponDefinition> = {
     ability: 'Hace 1 de daño corporal; cada rebote aumenta y fija su velocidad', damage: 1, range: 0, angularSpeed: 0,
     initialMaxSpeed: ARENA.maxSpeed,
   },
+  drill: {
+    type: 'drill', name: 'Taladro', glyph: '▼', color: 0xd8a05b,
+    ability: 'Suelta taladros descendentes que aturden y golpean cada vez más rápido', damage: 0, range: 0, angularSpeed: 0,
+  },
   axe: {
     type: 'axe', name: 'Hacha', glyph: '◒', color: 0xff795d,
     ability: 'Cada golpe suma +3% de probabilidad y daño crítico', damage: 1, range: 60, angularSpeed: 3.05,
@@ -291,6 +307,7 @@ export const CROSSOVER_FIGHTERS: FighterSelection[] = [
   { name: 'DUPLI', weapon: 'duplicator', color: 0xffd45a, colorCss: '#ffd45a', season: 'Crossover' },
   { name: 'BOOM', weapon: 'exploder', color: 0xff6b42, colorCss: '#ff6b42', season: 'Crossover' },
   { name: 'RÁPIDO', weapon: 'fast', color: 0x45d9ff, colorCss: '#45d9ff', season: 'Crossover' },
+  { name: 'TALADRO', weapon: 'drill', color: 0xd8a05b, colorCss: '#d8a05b', season: 'Crossover' },
 ];
 
 export const SEASON_THREE_FIGHTERS: FighterSelection[] = [
