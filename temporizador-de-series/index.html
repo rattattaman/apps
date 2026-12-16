@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Temporizador con pitidos y calendario para la rutina diaria de 4 series de 10 repeticiones.">
+  <meta name="description" content="Temporizador en días alternos para 4 series de 8 repeticiones con 6 segundos de bajada y 3 de subida.">
   <meta name="theme-color" content="#101619">
   <title>Temporizador de series</title>
   <style>
@@ -17,6 +17,7 @@
       --border: #303e41;
       --muted: #a7b7b6;
       --mint: #a9edc3;
+      --blue: #a5d8ff;
       --amber: #ffd28b;
       --track: #334145;
       --focus: #e2ffed;
@@ -159,15 +160,30 @@
       align-items: center;
       flex-direction: column;
       justify-content: space-between;
-      gap: 1.8rem;
-      padding: clamp(1rem, 3.25vw, 2rem);
+      gap: 1.25rem;
+      padding: clamp(1rem, 3.25vw, 1.6rem);
       --phase-color: var(--mint);
     }
 
     .timer-panel[data-phase="prepare"],
     .timer-panel[data-phase="between-reps"],
     .timer-panel[data-phase="between-sets"] { --phase-color: var(--amber); }
+    .timer-panel[data-phase="up"] { --phase-color: var(--blue); }
     .timer-panel[data-phase="paused"] { --phase-color: #b7cbd6; }
+
+    .day-plan, .start-date, .plan-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .5rem;
+      flex-wrap: wrap;
+    }
+
+    .day-plan { width: 100%; }
+    #today-plan { color: var(--mint); font-weight: 650; }
+    #today-plan[data-rest="true"] { color: var(--amber); }
+    .day-plan a { color: var(--muted); font-size: .9rem; text-underline-offset: .2em; }
+    .day-plan a:hover { color: var(--mint); }
 
     .position {
       width: 100%;
@@ -217,6 +233,14 @@
       font-weight: 670;
     }
 
+    .timer-panel:is([data-phase="down"], [data-phase="up"]) .phase {
+      font-size: clamp(1.65rem, 6vw, 2.25rem);
+      letter-spacing: -.025em;
+    }
+
+    .timer-panel[data-phase="down"] .phase::before { content: '↓ '; }
+    .timer-panel[data-phase="up"] .phase::before { content: '↑ '; }
+
     .clock {
       font-size: clamp(3.35rem, 13.5vw, 5.85rem);
       font-weight: 730;
@@ -255,6 +279,25 @@
 
     .completion-link { display: inline-block; margin-top: .85rem; color: var(--mint); }
     .completion-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+
+    .massage {
+      color: #e4f2ec;
+      line-height: 1.45;
+      font-size: 1rem;
+      padding-top: .9rem;
+      margin-top: .95rem;
+      border-top: 1px solid var(--border);
+      text-wrap: pretty;
+    }
+    .massage strong { color: var(--mint); }
+    .timer-panel .massage {
+      margin: 0;
+      padding: .8rem 1rem;
+      background: #253c36;
+      border: 1px solid #45665d;
+      border-radius: .75rem;
+      text-align: center;
+    }
 
     kbd {
       font: inherit;
@@ -320,6 +363,9 @@
     }
 
     .calendar-status[data-done="true"] { color: var(--mint); background: #253c36; border-color: #45665d; }
+    .calendar-status[data-rest="true"] { color: var(--amber); border-color: #776043; }
+    .calendar-panel .progress-heading { flex-wrap: wrap; }
+    .next-session { color: var(--muted); font-size: .93rem; line-height: 1.35; }
 
     .calendar-nav {
       display: grid;
@@ -339,10 +385,11 @@
     .calendar-table td { padding: 0; }
 
     .calendar-day {
+      position: relative;
       display: flex;
       justify-content: center;
       align-items: center;
-      min-height: 2.05rem;
+      min-height: 2.32rem;
       gap: .16rem;
       border: 1px solid transparent;
       border-radius: .42rem;
@@ -350,21 +397,77 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .calendar-day[data-plan="rest"] { color: var(--muted); }
+    .calendar-day[data-plan="exercise"] { color: var(--mint); background: #20302e; font-weight: 650; }
+    .calendar-day[data-plan="exercise"]::after, .legend-exercise::before {
+      content: '';
+      width: .3rem;
+      height: .3rem;
+      background: var(--mint);
+      border-radius: 50%;
+    }
+    .calendar-day[data-plan="exercise"]::after { position: absolute; bottom: .1rem; }
+    .calendar-day[data-plan="rest"]::after, .legend-rest::before {
+      content: '';
+      width: .5rem;
+      height: 2px;
+      background: var(--muted);
+      border-radius: 1px;
+    }
+    .calendar-day[data-plan="rest"]::after { position: absolute; bottom: .18rem; }
     td[aria-current="date"] .calendar-day { border-color: var(--mint); font-weight: 720; }
     .calendar-day[data-done="true"] { background: #2a473c; color: #d3ffe4; }
     td[aria-current="date"] .calendar-day[data-done="true"] { background: var(--mint); color: #13261d; }
     .calendar-check { font-size: .75em; }
+    .legend {
+      margin: .65rem 0 .95rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: .4rem .8rem;
+      color: var(--muted);
+      font-size: .875rem;
+    }
+    .legend span { display: inline-flex; gap: .35rem; align-items: center; }
+    .legend-done::before { content: '✓'; color: var(--mint); }
+    .start-date { padding-top: .85rem; border-top: 1px solid var(--border); font-size: .92rem; }
+    .start-date input {
+      background: var(--inset);
+      color: inherit;
+      border: 1px solid var(--border);
+      border-radius: .5rem;
+      font: inherit;
+      padding: .5rem;
+      min-height: 2.55rem;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .start-date input:focus-visible { outline: 2px solid var(--focus); }
     .history-notice { margin-top: .65rem; color: var(--muted); font-size: .875rem; }
 
+    .plan-heading span { color: var(--mint); font-size: .95rem; font-weight: 650; }
     .intervals { display: grid; gap: .55rem; margin-top: .85rem; }
     .intervals > div { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
     .intervals dt { color: var(--muted); font-size: .93rem; }
+    .intervals .down { color: var(--mint); }
+    .intervals .up { color: var(--blue); }
     .intervals dd { flex-shrink: 0; font-size: .95rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 
     @media (max-width: 730px) {
       .app { width: min(100% - 2rem, 31rem); }
       .dashboard { grid-template-columns: 1fr; grid-template-areas: 'timer' 'sidebar' 'intervals'; }
-      .timer-panel { gap: 1.4rem; }
+      .timer-panel { gap: 1.1rem; }
+    }
+
+    @media (max-width: 360px) {
+      .app { width: calc(100% - 1rem); }
+      .brand-mark { display: none; }
+      .day-plan { font-size: .91rem; }
+      .phase-note { font-size: .88rem; max-width: 10rem; }
+      .position > div { padding-inline: .35rem; }
+      .controls { grid-template-columns: 1.45fr 1fr; }
+      .controls button { font-size: .9rem; }
+      .calendar-table { border-spacing: 1px; }
+      .calendar-day { font-size: .88rem; gap: 1px; }
     }
 
     @media (max-width: 430px) {
@@ -399,19 +502,24 @@
 
     <main class="dashboard">
       <section id="timer-panel" class="panel timer-panel" aria-label="Temporizador" data-phase="idle">
+        <div class="day-plan">
+          <p id="today-plan"></p>
+          <a href="#calendario">Ver calendario</a>
+        </div>
         <dl class="position">
           <div><dt id="set-label">Serie</dt><dd id="set-position">1 de 4</dd></div>
-          <div><dt id="rep-label">Repetición</dt><dd id="rep-position">1 de 10</dd></div>
+          <div><dt id="rep-label">Repetición</dt><dd id="rep-position">1 de 8</dd></div>
         </dl>
 
         <div id="dial" class="dial">
           <div class="dial-face">
             <p id="phase" class="phase">Listo para empezar</p>
-            <p id="clock" class="clock" role="timer" aria-label="Tiempo restante">0:08</p>
-            <p id="phase-note" class="phase-note">Cuenta atrás inicial de 3 s</p>
+            <p id="clock" class="clock" role="timer" aria-label="Tiempo por repetición">0:09</p>
+            <p id="phase-note" class="phase-note">6 s de bajada y 3 s de subida</p>
           </div>
         </div>
 
+        <p id="finish-reminder" class="massage" hidden><strong>Pistola de masaje</strong><br>Antebrazo y tríceps</p>
         <div class="controls-block">
           <div class="controls">
             <button id="primary" class="primary" type="button" aria-keyshortcuts="Space">Empezar sesión</button>
@@ -428,9 +536,9 @@
         <section class="panel progress-panel" aria-labelledby="progress-title">
           <div class="progress-heading">
             <h2 id="progress-title">Progreso</h2>
-            <p class="total-count"><strong id="completed-count">0</strong> de <span id="total-reps">40</span></p>
+            <p class="total-count"><strong id="completed-count">0</strong> de <span id="total-reps">32</span></p>
           </div>
-          <progress id="progress" max="40" value="0" aria-label="Repeticiones completadas"></progress>
+          <progress id="progress" max="32" value="0" aria-label="Repeticiones completadas"></progress>
           <ol id="series-list" class="series-list" role="list" aria-label="Progreso por serie"></ol>
         </section>
 
@@ -439,6 +547,7 @@
             <h2 id="calendar-title">Calendario</h2>
             <p id="calendar-today" class="calendar-status" role="status"></p>
           </div>
+          <p id="next-session" class="next-session"></p>
           <div class="calendar-nav">
             <button id="calendar-previous" type="button" aria-label="Mes anterior">Anterior</button>
             <p id="calendar-month" class="calendar-month" aria-live="polite"></p>
@@ -458,17 +567,32 @@
             </thead>
             <tbody id="calendar-days"></tbody>
           </table>
-          <p id="history-notice" class="history-notice" role="status" hidden>El registro solo estará disponible mientras esta pestaña siga abierta.</p>
+          <div class="legend">
+            <span class="legend-exercise">Ejercicio</span>
+            <span class="legend-rest">Descanso</span>
+            <span class="legend-done">Hecho</span>
+          </div>
+          <label class="start-date" for="first-day">
+            <span>Inicio del ciclo</span>
+            <input id="first-day" type="date" min="1900-01-01" max="9999-12-31" required>
+          </label>
+          <p class="history-notice">Si completas la sesión en un día de descanso, el ciclo empieza de nuevo ese día. Los datos se guardan en este navegador.</p>
+          <p id="history-notice" class="history-notice" role="status" hidden>No se han podido guardar los cambios. Solo estarán disponibles en esta pestaña.</p>
         </section>
       </aside>
 
       <section class="panel interval-panel" aria-labelledby="interval-title">
-        <h2 id="interval-title">Duración de los intervalos</h2>
+        <div class="plan-heading">
+          <h2 id="interval-title">Rutina en días alternos</h2>
+          <span id="session-time"></span>
+        </div>
         <dl class="intervals">
-          <div><dt>Cada repetición</dt><dd id="work-time">8 s</dd></div>
-          <div><dt>Entre repeticiones</dt><dd id="rep-rest-time">3 s</dd></div>
-          <div><dt>Entre series</dt><dd id="set-rest-time">1 min 30 s</dd></div>
+          <div><dt><strong class="down">Bajada completa</strong> · 1 pitido</dt><dd id="down-time">6 s</dd></div>
+          <div><dt><strong class="up">Subida</strong> · 2 pitidos agudos</dt><dd id="up-time">3 s</dd></div>
+          <div><dt>Entre repeticiones · 1 pitido grave</dt><dd id="rep-rest-time">3 s</dd></div>
+          <div><dt>Entre series · 2 pitidos graves</dt><dd id="set-rest-time">1 min 30 s</dd></div>
         </dl>
+        <p class="massage"><strong>Al terminar</strong> · Pistola de masaje en el antebrazo y el tríceps.</p>
       </section>
       <p class="sr-only" id="announcer" role="status"></p>
     </main>
@@ -478,8 +602,10 @@
     'use strict';
 
     const SETS = 4;
-    const REPS = 10;
-    const REP_SECONDS = 8;
+    const REPS = 8;
+    const DOWN_SECONDS = 6;
+    const UP_SECONDS = DOWN_SECONDS / 2;
+    const REP_SECONDS = DOWN_SECONDS + UP_SECONDS;
     const REP_REST_SECONDS = 3;
     const SET_REST_SECONDS = 90;
     const PREP_SECONDS = 3;
@@ -489,7 +615,8 @@
     let completed = 0;
     for (let set = 1; set <= SETS; set += 1) {
       for (let rep = 1; rep <= REPS; rep += 1) {
-        phases.push({ kind: 'work', seconds: REP_SECONDS, set, rep, completed });
+        phases.push({ kind: 'down', seconds: DOWN_SECONDS, set, rep, completed });
+        phases.push({ kind: 'up', seconds: UP_SECONDS, set, rep, completed });
         completed += 1;
         if (rep < REPS) {
           phases.push({ kind: 'between-reps', seconds: REP_REST_SECONDS, set, rep: rep + 1, completed });
@@ -501,12 +628,13 @@
     }
 
     const phaseCopy = {
-      idle: ['Listo para empezar', `Cuenta atrás inicial de ${PREP_SECONDS} s`],
-      prepare: ['Prepárate', 'Empieza con el pitido'],
-      work: ['Haz la repetición', 'Termina con el pitido'],
+      idle: ['Listo para empezar', `${DOWN_SECONDS} s de bajada y ${UP_SECONDS} s de subida`],
+      prepare: ['Prepárate', 'Primero, baja con el pitido'],
+      down: ['Baja', 'Recorrido completo'],
+      up: ['Sube', 'Hasta el final de la cuenta'],
       'between-reps': ['Descanso breve', 'Prepara la siguiente repetición'],
       'between-sets': ['Descanso entre series', 'La próxima serie arranca sola'],
-      done: ['Sesión completada', `de ${TOTAL_REPS} repeticiones`],
+      done: ['Sesión completada', 'repeticiones'],
     };
 
     const byId = (id) => document.getElementById(id);
@@ -522,13 +650,19 @@
     const rows = [];
 
     const historyPrefix = 'temporizador-de-series:dia:';
+    const firstDayKey = 'temporizador-de-series:inicio-alterno';
+    const defaultStart = '2026-12-16';
+    const firstDayInput = byId('first-day');
+    const todayPlan = byId('today-plan');
     const unsavedDays = new Set();
+    let unsavedStart = false;
     const calendarToday = byId('calendar-today');
     const calendarMonth = byId('calendar-month');
     const calendarDays = byId('calendar-days');
     const historyNotice = byId('history-notice');
     const monthFormat = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' });
     const dateFormat = new Intl.DateTimeFormat('es-ES', { dateStyle: 'full' });
+    const nextFormat = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
     let viewedMonth = null;
     let renderedDate = '';
 
@@ -536,6 +670,50 @@
       const month = String(date.getMonth() + 1).padStart(2, '0');
       const day = String(date.getDate()).padStart(2, '0');
       return `${date.getFullYear()}-${month}-${day}`;
+    }
+
+    // Compare local calendar dates as UTC midnights so time changes never shift the pattern.
+    const dayNumber = key => Date.parse(key + 'T00:00:00Z') / 86400000;
+    let startKey = defaultStart;
+
+    function loadStart() {
+      try {
+        firstDayInput.value = window.localStorage.getItem(firstDayKey) || defaultStart;
+        startKey = firstDayInput.validity.valid ? firstDayInput.value : defaultStart;
+        unsavedStart = false;
+      } catch {
+        unsavedStart = true;
+      }
+      firstDayInput.value = startKey;
+      historyNotice.hidden = !unsavedStart && unsavedDays.size === 0;
+    }
+
+    function saveStart(key) {
+      startKey = key;
+      firstDayInput.value = key;
+      try {
+        window.localStorage.setItem(firstDayKey, startKey);
+        unsavedStart = false;
+      } catch {
+        unsavedStart = true;
+      }
+      historyNotice.hidden = !unsavedStart && unsavedDays.size === 0;
+    }
+
+    firstDayInput.addEventListener('change', () => {
+      if (!firstDayInput.validity.valid) {
+        firstDayInput.value = startKey;
+        return;
+      }
+      saveStart(firstDayInput.value);
+      viewedMonth = null;
+      renderCalendar();
+    });
+
+    function planForDay(key) {
+      const offset = dayNumber(key) - dayNumber(startKey);
+      if (offset < 0) return '';
+      return offset % 2 === 0 ? 'exercise' : 'rest';
     }
 
     function dayIsDone(key) {
@@ -551,9 +729,18 @@
     function renderCalendar(today = new Date()) {
       renderedDate = dateKey(today);
       const doneToday = dayIsDone(renderedDate);
-      const todayLabel = doneToday ? 'Hoy · Hecho' : 'Hoy · Pendiente';
+      const exerciseToday = planForDay(renderedDate) === 'exercise';
+      const restToday = !doneToday && !exerciseToday;
+      const todayLabel = doneToday ? 'Hoy · Hecho' : restToday ? 'Hoy · Descanso' : 'Hoy · Ejercicio';
       if (calendarToday.textContent !== todayLabel) calendarToday.textContent = todayLabel;
       calendarToday.dataset.done = doneToday;
+      calendarToday.dataset.rest = restToday;
+      todayPlan.dataset.rest = restToday;
+      todayPlan.textContent = doneToday ? 'Sesión de hoy completada' : restToday ? 'Hoy toca descansar' : 'Hoy toca entrenar';
+      const next = new Date(today);
+      next.setDate(next.getDate() + (exerciseToday ? 2 : 1));
+      const upcoming = renderedDate < startKey ? new Date(startKey + 'T12:00:00') : next;
+      byId('next-session').textContent = 'Próxima sesión · ' + nextFormat.format(upcoming);
 
       const month = viewedMonth ?? today;
       const year = month.getFullYear();
@@ -577,12 +764,15 @@
           const date = new Date(year, monthIndex, day);
           const key = dateKey(date);
           const done = dayIsDone(key);
+          const plan = done ? '' : planForDay(key);
+          const status = done ? 'hecho' : plan === 'exercise' ? 'ejercicio' : plan === 'rest' ? 'descanso' : '';
           if (key === renderedDate) cell.setAttribute('aria-current', 'date');
-          cell.setAttribute('aria-label', `${dateFormat.format(date)}${done ? ', rutina hecha' : ''}`);
+          cell.setAttribute('aria-label', [dateFormat.format(date), status].filter(Boolean).join(', '));
 
           const marker = document.createElement('span');
           marker.className = 'calendar-day';
           marker.dataset.done = done;
+          marker.dataset.plan = plan;
           marker.setAttribute('aria-hidden', 'true');
           marker.textContent = day;
           if (done) {
@@ -610,10 +800,11 @@
     function recordCompletion() {
       const today = new Date();
       const key = dateKey(today);
+      if (planForDay(key) !== 'exercise') saveStart(key);
       try {
         window.localStorage.setItem(historyPrefix + key, '1');
         unsavedDays.delete(key);
-        historyNotice.hidden = unsavedDays.size === 0;
+        historyNotice.hidden = !unsavedStart && unsavedDays.size === 0;
       } catch {
         unsavedDays.add(key);
         historyNotice.hidden = false;
@@ -662,8 +853,9 @@
 
     const sounds = {
       countdown: [[600, 0, .10]],
-      work: [[880, 0, .19]],
-      'between-reps': [[430, 0, .17]],
+      down: [[760, 0, .27]],
+      up: [[990, 0, .13], [1175, .16, .15]],
+      'between-reps': [[360, 0, .17]],
       'between-sets': [[480, 0, .14], [375, .18, .2]],
       done: [[520, 0, .14], [660, .18, .14], [880, .36, .27]],
     };
@@ -735,7 +927,7 @@
         row.dataset.complete = done === REPS;
         setCount.textContent = `${done} / ${REPS}`;
         cells.forEach((cell, rep) => {
-          const isActive = isCurrent && phase.kind === 'work' && phase.rep === rep + 1;
+          const isActive = isCurrent && (phase.kind === 'down' || phase.kind === 'up') && phase.rep === rep + 1;
           cell.dataset.status = rep < done ? 'done' : isActive ? 'active' : '';
         });
       });
@@ -759,11 +951,12 @@
       primary.textContent = { idle: 'Empezar sesión', running: 'Pausar', paused: 'Continuar', done: 'Nueva sesión' }[mode];
       reset.disabled = mode === 'idle';
       byId('completion-link').hidden = !isDone;
+      byId('finish-reminder').hidden = !isDone;
       paintProgress(phase?.completed ?? (isDone ? TOTAL_REPS : 0), phase);
 
       if (kind !== 'between-reps' || isPaused) {
         const position = phase ? ` Serie ${set} de ${SETS}. Repetición ${rep} de ${REPS}.` : '';
-        const summary = isDone ? ` ${TOTAL_REPS} repeticiones completadas.` : '';
+        const summary = isDone ? ` ${TOTAL_REPS} repeticiones completadas. Pistola de masaje en el antebrazo y el tríceps.` : '';
         byId('announcer').textContent = `${isPaused ? 'En pausa.' : label + '.'}${position}${summary}`;
       }
 
@@ -883,15 +1076,20 @@
     document.addEventListener('visibilitychange', checkCalendarDate);
     setInterval(checkCalendarDate, 30_000);
     window.addEventListener('storage', (event) => {
-      if (event.key === null || event.key.startsWith(historyPrefix)) renderCalendar();
+      if (event.key === null || event.key === firstDayKey) loadStart();
+      if (event.key === null || event.key === firstDayKey || event.key.startsWith(historyPrefix)) renderCalendar();
     });
 
     byId('total-reps').textContent = TOTAL_REPS;
     progress.max = TOTAL_REPS;
-    byId('work-time').textContent = `${REP_SECONDS} s`;
+    const sessionSeconds = phases.reduce((total, phase) => total + phase.seconds, 0);
+    byId('session-time').textContent = `${Math.floor(sessionSeconds / 60)} min ${sessionSeconds % 60} s`;
+    byId('down-time').textContent = `${DOWN_SECONDS} s`;
+    byId('up-time').textContent = `${UP_SECONDS} s`;
     byId('rep-rest-time').textContent = `${REP_REST_SECONDS} s`;
     byId('set-rest-time').textContent = `${Math.floor(SET_REST_SECONDS / 60)} min ${SET_REST_SECONDS % 60} s`;
     paintPhase();
+    loadStart();
     renderCalendar();
   </script>
 </body>
